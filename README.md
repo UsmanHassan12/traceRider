@@ -89,6 +89,14 @@ when Shopify has one; without it the location check is skipped and noted on the 
 4. When the warehouse confirms a handover, each Shopify order is fulfilled with the parcel code as tracking number.
    Failures show on the warehouse desk and in Admin › Orders with a **Retry Shopify** button.
 
+### Update Shopify when the rider closes a parcel
+
+- **Delivered**: the COD order is marked **Paid** (cash collected) and its shipment is set to **Delivered**.
+- **Returned**: the order gets the tag **`rider_returned`** and a note with the rider, date and reason, so the team can cancel or restock it.
+
+Needs two more scopes on the Dev Dashboard app: **`write_orders`** and **`write_fulfillments`** (release the version, then approve the update
+on the store) and `supabase/migrations/008_shopify_outcome.sql`. Anything that fails shows in Admin › Orders › Shopify issues with **Retry Shopify**.
+
 ### Database updates (run each once, in order, in Supabase › SQL Editor)
 
 | File | What it adds |
@@ -99,6 +107,7 @@ when Shopify has one; without it the location check is skipped and noted on the 
 | `supabase/migrations/005_archive.sql` | **Archived** status: orders not delivered within 7 days move to Admin › Archive every night |
 | `supabase/migrations/006_licence_expiry.sql` | Driving licence expiry date for each rider (the licence field holds the number) |
 | `supabase/migrations/007_reattempts_daily_report.sql` | Reattempt history on each parcel, settings table, and the 15-minute check for the daily email |
+| `supabase/migrations/008_shopify_outcome.sql` | Records what Shopify was told when a parcel is delivered or returned |
 
 Open the file, copy everything inside it, paste into a new query and Run (don't paste the file name).
 

@@ -17,3 +17,8 @@ export type FulfillResponse = { ok: boolean; message?: string; results?: { id: s
 
 /** Ask the server to mark these parcels' Shopify orders as fulfilled. */
 export const fulfillInShopify = (ids: string[]) => callApi<FulfillResponse>("/api/shopify/fulfill", "POST", { ids });
+
+export type OutcomeResponse = { ok: boolean; message?: string; results?: { id: string; ok: boolean; retry?: boolean; message: string }[] };
+
+/** Tell Shopify these parcels were delivered (mark paid + Delivered) or returned (tag + note). */
+export const closeInShopify = (ids: string[]) => callApi<OutcomeResponse>("/api/shopify/outcome", "POST", { ids });

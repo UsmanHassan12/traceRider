@@ -3,6 +3,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { fromDeposit, fromEvent, fromParcel, sameEvent, toDeposit, toEvent, toParcel, toRider, type DepositRow, type EventRow, type ParcelRow, type RiderRow } from "./db";
+import { closeInShopify } from "./api";
 import { PICKED, pickedAt } from "./custody";
 import { blocks, flagsFor, RULES } from "./rules";
 import { makeParcel, seedState } from "./seed";
@@ -180,6 +181,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const actor = () => meRef.current?.name || meRef.current?.email || "Staff";
+
+  /**
+   * Tells Shopify a parcel was delivered (paid + Delivered) or returned (tag + note).
+   * Waits for the outcome to reach the database first; retries while the phone is offline.
+   */
+  const pushOutcome = (id: string, tries = 0) => {
+    if (!configured) return;
+    setTimeout(async () => {
+      const p = ref.current.parcels.find((x) => x.id === id);
+      if (!p?.shopifyOrderId || p.isSample) return;
+      try {
+        const r = await closeInShopify([id]);
+        if (r.results?.[0]?.retry && tries < 10) pushOutcome(id, tries + 1);
+      } catch {
+        if (tries < 10) pushOutcome(id, tries + 1);
+      }
+    }, tries === 0 ? 3000 : 20000);
+  };
 
   // ── auth ──
   useEffect(() => {
@@ -578,6 +597,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const what = outcome === "delivered" ? "Marked delivered by admin" : `Marked returned by admin: ${p.attempt.reason}`;
           p.events.push({ at, what: note ? `${what} · "${note}"` : what, by: actor(), kind: outcome === "delivered" ? "good" : "bad" });
         });
+        pushOutcome(id);
         return { ok: true, message: outcome === "delivered" ? `${p0.id} marked delivered.` : `${p0.id} marked returned.` };
       },
 
@@ -655,6 +675,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           p.flags = flagsFor(p.attempt);
           p.events.push({ at, what: RULES.requireOtp ? "Delivered, customer code verified" : "Delivered, handover photo taken", by: riderName(s, p.riderId), kind: "good" });
         });
+        pushOutcome(id);
         return { ok: true, message: "Delivered." };
       },
 
@@ -682,6 +703,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           p.flags = flags;
           p.events.push({ at: attempt.at, what: `Marked returned: ${input.reason}`, by: riderName(s, p.riderId), kind: "bad" });
         });
+        pushOutcome(id);
         return { ok: true, message: flags.length ? "Return saved and flagged for review." : "Return saved. Bring the parcel back to the warehouse.", flags };
       },
 

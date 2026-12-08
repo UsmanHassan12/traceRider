@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { StatusPill } from "@/components/StatusPill";
 import { useToast } from "@/components/Toast";
-import { fulfillInShopify } from "@/lib/api";
+import { closeInShopify, fulfillInShopify } from "@/lib/api";
 import { ago, pkr, time } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Parcel, ReturnReason } from "@/lib/types";
@@ -34,7 +34,7 @@ export default function OrdersPage() {
     riders: (p) => p.status === "handed" || p.status === "out",
     delivered: (p) => p.status === "delivered",
     returned: (p) => p.status === "returned" || p.status === "received",
-    shopify: (p) => !!p.shopifySync?.startsWith("error"),
+    shopify: (p) => !!p.shopifySync?.startsWith("error") || !!p.shopifyOutcome?.startsWith("error"),
     all: () => true,
   };
 
@@ -66,10 +66,20 @@ export default function OrdersPage() {
 
   async function retry(p: Parcel) {
     setBusy(p.id);
+    // a closed parcel: resend the delivered / returned update (it fulfils first if needed)
+    if (p.attempt && ["delivered", "returned", "received"].includes(p.status)) {
+      const r = await closeInShopify([p.id]);
+      setBusy(null);
+      toast(r.results?.[0]?.message ?? r.message ?? "Shopify could not be updated.", r.ok ? "good" : "bad");
+      return;
+    }
     const r = await fulfillInShopify([p.id]);
     setBusy(null);
     toast(r.ok ? `${p.id} marked fulfilled in Shopify.` : r.results?.[0]?.message ?? r.message ?? "Shopify could not be updated.", r.ok ? "good" : "bad");
   }
+  /** Closed in the app but Shopify not told yet (or it failed). */
+  const needsOutcome = (p: Parcel) =>
+    !!p.shopifyOrderId && !!p.attempt && ["delivered", "returned", "received"].includes(p.status) && p.shopifyOutcome !== p.attempt.outcome;
 
   const chips: [Filter, string][] = [
     ["riders", "With riders"],
@@ -159,7 +169,7 @@ export default function OrdersPage() {
                           <Icon name="x" size={14} /> Delete
                         </button>
                       )}
-                      {p.shopifySync?.startsWith("error") && (
+                      {(p.shopifySync?.startsWith("error") || needsOutcome(p)) && (
                         <button type="button" className="btn sm" disabled={busy === p.id} onClick={() => retry(p)}>{busy === p.id ? "Retrying…" : "Retry Shopify"}</button>
                       )}
                       <button type="button" className="btn sm ghost" onClick={() => setLogFor(p)} aria-label={`History of ${p.id}`}>
@@ -250,6 +260,11 @@ export default function OrdersPage() {
 
 function ShopifyBadge({ p }: { p: Parcel }) {
   if (!p.shopifyOrderId) return <span className="xs muted">Not from Shopify</span>;
+  if (p.shopifyOutcome === "delivered") return <span className="pill good" title="Marked paid (COD) and shipment Delivered">Paid · Delivered</span>;
+  if (p.shopifyOutcome === "returned") return <span className="pill bad" title="Tagged rider_returned with a note">Tagged returned</span>;
+  if (p.shopifyOutcome?.startsWith("error")) return <span className="pill bad" title={p.shopifyOutcome.slice(7)}>Not updated</span>;
+  if (p.attempt && ["delivered", "returned", "received"].includes(p.status))
+    return Date.now() - p.attempt.at < 10 * 60e3 ? <span className="pill warn" title="Waiting to tell Shopify">Updating…</span> : <span className="pill warn" title="Shopify was not told yet: press Retry Shopify">Not sent</span>;
   if (p.shopifySync === "fulfilled") return <span className="pill good">Fulfilled</span>;
   if (p.shopifySync?.startsWith("error")) return <span className="pill bad" title={p.shopifySync.slice(7)}>Not updated</span>;
   if (p.status === "new" || p.status === "labeled") return <span className="pill info">Unfulfilled</span>;

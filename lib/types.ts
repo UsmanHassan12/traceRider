@@ -67,6 +67,7 @@ export interface Parcel {
   isSample?: boolean;
   shopifyOrderId?: string; // set for real Shopify orders (read-only in the app)
   shopifySync?: string; // "fulfilled" or "error: …" (written by the server)
+  shopifyOutcome?: string; // "delivered", "returned" or "error: …": what Shopify was told after the ride (server)
   archivedFrom?: ParcelStatus; // status before it was archived (written by the server)
   archivedAt?: number;
   status: ParcelStatus;

@@ -51,6 +51,8 @@ create table if not exists public.parcels (
   is_sample         boolean not null default false,
   shopify_sync      text,                                  -- null, 'fulfilled', or 'error: …'
   shopify_synced_at timestamptz,
+  shopify_outcome   text,                                  -- 'delivered' / 'returned' / 'error: …' (migration 008)
+  shopify_outcome_at timestamptz,
   archived_from     text,                                  -- status before auto-archive (see migration 005)
   archived_at       timestamptz,
   restored_at       timestamptz
